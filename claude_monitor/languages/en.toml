@@ -70,6 +70,9 @@ clean = "Clean"
 terminal = "Terminal"
 retro = "Retro"
 focus = "Focus"
+aquarium = "Aquarium"
+airport = "Airport"
+cassette = "Cassette"
 
 [settings]
 title = "Settings"

@@ -64,6 +64,9 @@ clean = "Limpio"
 terminal = "Terminal"
 retro = "Retro"
 focus = "Foco"
+aquarium = "Acuario"
+airport = "Aeropuerto"
+cassette = "Casete"
 
 [settings]
 title = "Ajustes"

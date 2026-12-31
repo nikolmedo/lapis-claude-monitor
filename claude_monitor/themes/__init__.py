@@ -7,7 +7,8 @@
 Its name on screen is in the [theme] section of `languages/`.
 """
 
-from . import clean, focus, retro, tech, terminal
+from . import airport, aquarium, cassette, clean, focus, retro, tech, terminal
 
-THEMES = {"tech": tech, "clean": clean, "terminal": terminal, "retro": retro, "focus": focus}
+THEMES = {"tech": tech, "clean": clean, "terminal": terminal, "retro": retro, "focus": focus,
+          "aquarium": aquarium, "airport": airport, "cassette": cassette}
 DEFAULT = "tech"
