@@ -8,6 +8,7 @@ from . import i18n
 
 PATH = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config",
             "claude-monitor/settings.json")
+ROWS = ("language", "updates")
 
 
 class Settings:
@@ -15,8 +16,7 @@ class Settings:
         self._default, self._path = default_lang, path
         self._saved = self._read()
         self.open = False
-        self.options = []  # (code, name); the first one, "", follows the default
-        self.selected = 0
+        self.row = 0  # index in ROWS
         self.text = i18n.load(self.lang)
 
     def _read(self):
@@ -39,19 +39,21 @@ class Settings:
     def lang(self):
         return self.choice or self._default
 
+    @property
+    def lang_name(self):
+        """The name of the language on screen."""
+        return self.text["name"]
+
     def toggle(self):
-        self.open = not self.open
-        if self.open:
-            names = i18n.names()
-            self.options = [("", names.get(self._default, self._default)), *names.items()]
-            self.selected = [code for code, _ in self.options].index(self.choice)
+        self.open, self.row = not self.open, 0
 
     def move(self, step):
-        self.selected = max(0, min(self.selected + step, len(self.options) - 1))
+        self.row = max(0, min(self.row + step, len(ROWS) - 1))
 
-    def choose(self):
-        """Apply the selected language now and keep it for the next start."""
-        self._saved["lang"] = self.options[self.selected][0]
+    def change_language(self, step):
+        """Apply the next or previous language now and keep it for the next start."""
+        codes = ["", *i18n.available()]  # "" follows the default
+        self._saved["lang"] = codes[(codes.index(self.choice) + step) % len(codes)]
         self.text = i18n.load(self.lang)
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)

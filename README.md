@@ -14,6 +14,7 @@ Claude Code sessions, which ones need you, and how much of your plan is left.
 - **Plan usage:** the 5-hour session limit and the weekly limits, each with its
   reset time.
 - **LED alerts:** the color tells you whether to look at the screen.
+- **Updates:** new releases are downloaded for you, and open when you accept.
 - **No dependencies:** only Python, PyGObject and FreeType, which ship with the
   device image.
 
@@ -63,12 +64,32 @@ python3 -m claude_monitor --snapshot frame.png    # preview without the display
 | `--light` | Black on white instead of white on black. |
 | `--lang CODE` | Language to use until you choose one in the settings, such as `en` or `es`. With `--snapshot`, it always applies. |
 | `--no-led` | Leave the LED alone. |
+| `--no-update` | Run this copy of the code and never look for updates. Use it for development. |
+| `--version` | Print the version and exit. |
 | `--snapshot PNG` | Save one frame of local sessions and usage, then exit. |
+
+### Updates
+
+The monitor looks for a new [release](https://github.com/nikolmedo/lapis-claude-monitor/releases)
+when it starts and then once a day, while it is on screen. It downloads the new version,
+verifies it and asks whether to restart:
+
+- **A** opens the new version.
+- **A click** leaves it for later. It asks again at the next daily check. The new version
+  also opens the next time the monitor starts for any other reason.
+
+To check at any time, open the settings, go to **Updates** and press A.
+
+Versions are kept in `~/.local/share/claude-monitor/versions`, so your git checkout is
+never modified. The service starts from the checkout and moves on to the newest version
+there. A version that fails to start three times is skipped. To go back to the checkout,
+add `--no-update` to `ExecStart` in the service file, then reload and restart it.
 
 ### Languages
 
-Click the fingerprint sensor to open the settings, swipe to a language and press A. It
-applies at once and is kept in `~/.config/claude-monitor/settings.json`.
+Click the fingerprint sensor to open the settings. On **Language**, swipe left or right,
+or press A, to change it. It applies at once and is kept in
+`~/.config/claude-monitor/settings.json`.
 
 With **Automatic**, the initial choice, the monitor uses `--lang` if given, then the
 system language (`LANG`), and English if it has no file for it.
@@ -87,9 +108,10 @@ font covers the Latin alphabet with common accents, but not other scripts.
 
 | Input | Action |
 |---|---|
-| Swipe on the fingerprint sensor | Scroll the session list. In the settings, move the selection |
-| Click the fingerprint sensor | Open or close the settings |
-| A | Refresh plan usage. In the settings, choose the selected option |
+| Swipe up or down on the fingerprint sensor | Scroll the session list. In the settings, move the selection |
+| Swipe left or right | In the settings, change the selected value |
+| Click the fingerprint sensor | Open or close the settings. Leave an update for later |
+| A | Refresh plan usage. In the settings, change the value or check for updates. Accept an update |
 | B | Open the system app switcher |
 
 ### Session states
@@ -125,6 +147,7 @@ Local and remote sessions count together. The first match wins:
 | Recently closed sessions | Transcripts in `~/.claude/projects` | Same as above |
 | Remote sessions | The CLI's `list_cloud_sessions` query | 30 s |
 | Plan usage | `claude -p "/usage"` | 5 min |
+| Updates | The latest release, from the GitHub API | At start, then daily |
 
 None of these calls a model, so monitoring uses no tokens. The monitor never
 reads your credentials: the CLI uses its own sign-in.
@@ -147,6 +170,7 @@ reads your credentials: the CLI uses its own sign-in.
 | `NO REM` on screen | The remote query failed. The log has the reason. If it mentions a Claude Code session, restart the service from a normal terminal. |
 | A remote session shows the wrong state | Look for `remote:` in the log. It lists each state with the original status words. |
 | `UNAVAILABLE` under the ring | Usage could not be read. Run `claude -p "/usage"` to see why. |
+| `Failed, try again` in the settings | The update failed. Look for `updates:` in the log. |
 | `NO DATA` or `NO CONNECTION` | `claude agents --json --all` is failing. Run it by hand. |
 
 ## Development
@@ -154,6 +178,15 @@ reads your credentials: the CLI uses its own sign-in.
 ```sh
 python3 -m unittest discover -s tests -t .
 ```
+
+To publish a version, run the **Release** workflow from the repository's Actions tab, or:
+
+```sh
+gh workflow run release.yml -f version=patch      # or minor, major, current
+```
+
+It runs the tests, raises `__version__`, commits and tags it on `main`, and publishes the
+package that monitors install. `current` releases the version as it is in the code.
 
 See [AGENTS.md](AGENTS.md) for the architecture and the project's rules.
 

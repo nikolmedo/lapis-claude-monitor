@@ -15,8 +15,7 @@ from claude_monitor.sources import Limit
 LIMITS = {"headline": (176, 2), "state": (70, 1), "list.empty": (230, 1),
           "list.count": (47, 1), "list.no_remote": (47, 1),
           "usage.session": (54, 1), "usage.used": (54, 1), "usage.quota": (54, 1),
-          "settings.title": (360, 2), "settings.language": (380, 1),
-          "settings.hints": (380, 1), "usage": (134, 1), "time": (128, 1)}
+          "usage": (134, 1), "time": (128, 1)}
 SAMPLE = {"count": 12, "model": "Fable", "minutes": "59", "hours": 23, "days": 6, "time": "23:59",
           "day": 31}
 
@@ -46,10 +45,36 @@ class Languages(unittest.TestCase):
                     self.assertLessEqual(micro_width(text, scale), limit, f"{key}: {text}")
         self.each(check)
 
+    def test_settings_and_question_fit(self):
+        def check(t):
+            def keys(action, click_text):
+                return (max(21, ui.KEY.width("A") + 12) + 6 + ui.KEY.width(t[action])
+                        + max(21, ui.KEY.width(t["settings.click"]) + 12) + 6
+                        + ui.KEY.width(t[click_text]))
+            hint = ui._arrows_width(t["settings.select"], ui.SMALL) / 2
+            for action in ("settings.change", "update.check", "update.restart"):
+                self.assertLess(16 + 27 + ui.KEY.width(t[action]) + 6, 206 - hint, action)
+            change = 27 + ui.KEY.width(t["settings.change"])
+            right = keys("settings.change", "settings.close") - change
+            self.assertLess(206 + hint + 6, 383 - right)
+            self.assertLessEqual(ui.HEADING.width(t["settings.title"]), 260)
+            row = ui.TITLE.width
+            for state in ("idle", "checking", "downloading", "current", "ready", "failed", "off"):
+                text = t["update." + state].format(version="10.20.30")
+                self.assertLessEqual(row(t["settings.updates"]) + row(text), 340, state)
+            for name in i18n.names().values():
+                text = "‹ " + t["settings.automatic"].format(language=name) + " ›"
+                self.assertLessEqual(row(t["settings.language"]) + row(text), 340, name)
+            width = ui.PROMPT[2] - 28
+            self.assertLessEqual(row(t["update.title"].format(version="10.20.30")), width)
+            self.assertLessEqual(ui.SMALL.width(t["update.question"]), width)
+            self.assertLessEqual(keys("update.restart", "update.later") + 6, width)
+        self.each(check)
+
     def test_pixel_font_has_every_letter(self):
         def check(t):
             for key, value in t.items():
-                if key.startswith("card.") or key in ("name", "settings.automatic"):
+                if key.startswith(("card.", "settings.", "update.")) or key == "name":
                     continue  # drawn with a regular font
                 text = "".join(value) if isinstance(value, list) else value.format_map(
                     dict.fromkeys([*SAMPLE, "weekday", "month", "ago", "when"], ""))

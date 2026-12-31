@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from claude_monitor import i18n
-from claude_monitor.__main__ import CLICK_NOISE, Controls
+from claude_monitor import i18n, updates
+from claude_monitor.__main__ import CLICK_NOISE, PROMPT_GUARD, Controls
 from claude_monitor.settings import Settings
 from claude_monitor.ui import compose_settings
 
@@ -18,9 +18,8 @@ class Base(unittest.TestCase):
         self.path = Path(folder.name, "new/settings.json")
 
     def pick(self, settings, code):
-        settings.toggle()
-        settings.selected = [c for c, _ in settings.options].index(code)
-        settings.choose()
+        while settings.choice != code:
+            settings.change_language(1)
 
 
 class Saving(Base):
@@ -34,7 +33,6 @@ class Saving(Base):
     def test_automatic_goes_back_to_the_default(self):
         settings = Settings("en", self.path)
         self.pick(settings, "es")
-        settings.toggle()
         self.pick(settings, "")
         self.assertEqual((settings.lang, Settings("es", self.path).lang), ("en", "es"))
 
@@ -58,41 +56,71 @@ class Inputs(Base):
     def setUp(self):
         super().setUp()
         self.feed, self.settings = mock.Mock(), Settings("en", self.path)
-        self.controls = Controls(self.feed, self.settings)
+        self.updater = mock.Mock(state=updates.IDLE, prompt=False, version="9.0.0")
+        self.controls = Controls(self.feed, self.settings, self.updater)
+
+    def press(self, *names, start=0):
+        for now, name in enumerate(names, start):
+            self.controls.handle(name, now)
 
     def test_change_language_and_return(self):
-        for now, name in enumerate(["fingerprint_down", "fingerprint_up", "swipe_down",
-                                    "swipe_down", "a_down", "a_up", "fingerprint_down"]):
-            self.controls.handle(name, now)
-        self.assertEqual((self.settings.lang, self.settings.open), ("es", False))
+        self.press("fingerprint_down", "fingerprint_up", "a_down", "a_up", "swipe_left")
+        self.assertEqual(self.settings.lang, "es")
+        self.press("swipe_right", start=10)
+        self.assertEqual(self.settings.choice, "en")
+        self.press("fingerprint_down", start=20)
+        self.assertFalse(self.settings.open)
         self.assertEqual(self.controls.scroll, 0)
         self.feed.refresh_usage.assert_not_called()
 
+    def test_check_for_updates_and_restart(self):
+        self.press("fingerprint_down", "swipe_down", "swipe_left")
+        self.updater.check.assert_not_called()
+        self.press("a_down", start=10)
+        self.updater.check.assert_called_once()
+        self.updater.state = updates.READY
+        self.assertFalse(self.controls.restart)
+        self.press("a_down", start=20)
+        self.assertTrue(self.controls.restart)
+        self.assertEqual(self.settings.choice, "")
+
+    def test_question_is_accepted_only_after_a_moment(self):
+        self.updater.prompt = True
+        self.assertTrue(self.controls.asking(10))
+        self.controls.handle("a_down", 10 + PROMPT_GUARD / 2)
+        self.assertEqual((self.controls.restart, self.updater.prompt), (False, True))
+        self.controls.handle("a_down", 10 + PROMPT_GUARD)
+        self.assertEqual((self.controls.restart, self.updater.prompt), (True, False))
+        self.feed.refresh_usage.assert_not_called()
+
+    def test_question_can_be_put_off(self):
+        self.updater.prompt = True
+        self.controls.asking(10)
+        self.controls.handle("fingerprint_down", 12)
+        self.assertFalse(self.controls.asking(12))
+        self.assertFalse(self.controls.restart or self.settings.open)
+
     def test_monitor_keeps_its_controls(self):
-        self.controls.handle("swipe_up", 1)
-        self.controls.handle("a_down", 2)
+        self.press("swipe_up", "a_down", start=1)
         self.assertEqual(self.controls.scroll, 1)
         self.feed.refresh_usage.assert_called_once()
 
     def test_swipe_right_after_a_click_is_noise(self):
         self.controls.handle("fingerprint_down", 10)
         self.controls.handle("swipe_down", 10 + CLICK_NOISE / 2)
-        self.assertEqual(self.settings.selected, 0)
+        self.assertEqual(self.settings.row, 0)
         self.controls.handle("swipe_down", 10 + CLICK_NOISE * 2)
-        self.assertEqual(self.settings.selected, 1)
+        self.assertEqual(self.settings.row, 1)
 
 
 class Screen(Base):
-    def test_long_lists_scroll_to_the_selection(self):
-        settings = Settings("en", self.path)
-        with mock.patch.object(i18n, "names", lambda: {f"x{i}": f"Name {i}" for i in range(20)}):
-            settings.toggle()
-        top = compose_settings(settings).rows
-        settings.move(100)
-        self.assertEqual(settings.selected, 20)
-        bottom = compose_settings(settings).rows
-        self.assertNotEqual(top, bottom)
-        self.assertFalse(any(bottom[214:]))
+    def test_every_state_stays_above_the_toolbar(self):
+        for code in i18n.available():
+            settings = Settings(code, self.path)
+            for state in ("idle", "checking", "downloading", "current", "ready", "failed", "off"):
+                updater = mock.Mock(state=state, version="9.0.0")
+                for settings.row in (0, 1):
+                    self.assertFalse(any(compose_settings(settings, updater).rows[214:]))
 
 
 if __name__ == "__main__":

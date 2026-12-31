@@ -6,14 +6,16 @@ import signal
 import sys
 import time
 
-from . import i18n
+from . import __version__, i18n, updates
 from .draw import write_png
-from .settings import Settings
+from .settings import ROWS, Settings
 from .sources import BUSY, DONE, WAITING, Feed, read_sessions, read_usage
-from .ui import CYCLE, FPS, VISIBLE_CARDS, animate, compose, compose_settings, overall
+from .ui import (CYCLE, FPS, VISIBLE_CARDS, animate, compose, compose_settings, draw_prompt,
+                 overall)
 
 TITLE = "Claude Monitor"
 CLICK_NOISE = 0.4  # a click on the fingerprint sensor can also read as a swipe
+PROMPT_GUARD = 1.0  # a press this soon after a question was meant for something else
 # (R, G, B) per state; the waiting color blinks.
 LED_COLORS = {WAITING: (255, 90, 0), BUSY: (0, 40, 160), DONE: (0, 120, 20)}
 
@@ -30,14 +32,30 @@ def snapshot(path, dark, text):
 class Controls:
     """What each input does, on the monitor and on the settings screen."""
 
-    def __init__(self, feed, settings):
-        self._feed, self._settings = feed, settings
+    def __init__(self, feed, settings, updater):
+        self._feed, self._settings, self._updater = feed, settings, updater
         self._ignore_swipes = 0.0
+        self.asked_at = None
         self.scroll = 0
+        self.restart = False  # the user accepted to open the new version
+
+    def asking(self, now):
+        """Whether to show the question about an update. Call it when drawing."""
+        if not self._updater.prompt or self._settings.open:
+            self.asked_at = None
+        elif self.asked_at is None:
+            self.asked_at = now
+        return self.asked_at is not None
 
     def handle(self, name, now):
-        settings = self._settings
-        if name == "fingerprint_down":
+        settings, updater = self._settings, self._updater
+        if self.asked_at is not None and name in ("a_down", "fingerprint_down"):
+            if name == "fingerprint_down":
+                self._ignore_swipes = now + CLICK_NOISE
+            if now - self.asked_at >= PROMPT_GUARD:
+                self.restart = name == "a_down"
+                updater.prompt = False
+        elif name == "fingerprint_down":
             self._ignore_swipes = now + CLICK_NOISE
             settings.toggle()
         elif name.startswith("swipe") and now < self._ignore_swipes:
@@ -45,24 +63,38 @@ class Controls:
         elif settings.open:
             if name in ("swipe_up", "swipe_down"):  # the selection follows the finger
                 settings.move(1 if name == "swipe_down" else -1)
-            elif name == "a_down":
-                settings.choose()
+            elif name in ("a_down", "swipe_left", "swipe_right"):
+                if ROWS[settings.row] == "language":
+                    settings.change_language(-1 if name == "swipe_right" else 1)
+                elif name == "a_down" and updater.state == updates.READY:
+                    self.restart = True
+                elif name == "a_down":
+                    updater.check()
         elif name in ("swipe_up", "swipe_down"):  # the list follows the finger
             self.scroll += 1 if name == "swipe_up" else -1
         elif name == "a_down":
             self._feed.refresh_usage()
 
 
-def run(dark, use_led, remote, settings):
+def run(dark, use_led, remote, settings, check_updates):
+    from gi.repository import GLib
+
     from .led import Led
     from .window import Window
 
-    window = Window(TITLE, "monitor")
+    try:
+        window = Window(TITLE, "monitor")
+    except GLib.Error:  # the display service is not available: not this version's fault
+        updates.confirm()
+        raise
     led = Led(window) if use_led else None
     feed = Feed(remote)
-    controls = Controls(feed, settings)
+    updater = updates.Updater(feed.visible, check_updates)
+    controls = Controls(feed, settings, updater)
+    confirmed = False
 
     def stop(*_):
+        updates.confirm()
         if led:
             led.release()
         sys.exit(0)
@@ -79,10 +111,16 @@ def run(dark, use_led, remote, settings):
         for name in window.read_events():
             force = True  # answering with a frame keeps inputs coming
             controls.handle(name, time.monotonic())
+        if controls.restart:
+            controls.restart = False
+            if led:
+                led.release()
+            updates.launch()
         if not window.visible:
             feed.visible.clear()
             shown = None
             settings.open = False  # come back to the sessions
+            controls.asked_at = None
             if led:
                 led.hidden()
             continue
@@ -91,16 +129,22 @@ def run(dark, use_led, remote, settings):
         feed.visible.set()
         sessions = feed.sessions
         scroll = controls.scroll = max(0, min(controls.scroll, len(sessions or ()) - VISIBLE_CARDS))
+        asking = controls.asking(time.monotonic())
+        if window.presented and not confirmed:
+            updates.confirm()
+            confirmed = True
         # The clock slot refreshes the relative times on the cards.
         if settings.open:
-            content = ("settings", settings.choice, settings.lang, settings.selected)
+            content = ("settings", settings.choice, settings.lang, settings.row,
+                       updater.state, updater.version)
         else:
             content = (sessions, feed.sessions_error, feed.remote_error, feed.limits,
-                       feed.limits_error, settings.lang, scroll, int(time.time() // 20))
+                       feed.limits_error, settings.lang, scroll, asking and updater.version,
+                       int(time.time() // 20))
         if content != composed:
             composed = content
             if settings.open:
-                scene, frames = None, {0: compose_settings(settings).to_wire(dark)}
+                scene, frames = None, {0: compose_settings(settings, updater).to_wire(dark)}
             else:
                 scene, frames = compose(feed, settings.text, scroll), {}
         # Nothing to animate means no redraws.
@@ -109,7 +153,10 @@ def run(dark, use_led, remote, settings):
         frame = int(time.monotonic() * FPS) % CYCLE if animated else 0
         if window.ready and (force or (content, frame) != shown):
             if frame not in frames:  # the animation loops, so each frame is drawn once
-                frames[frame] = animate(scene, frame).to_wire(dark)
+                canvas = animate(scene, frame)
+                if asking:
+                    draw_prompt(canvas, settings.text, updater.version)
+                frames[frame] = canvas.to_wire(dark)
             if window.submit(frames[frame]):
                 shown, force = (content, frame), False
         state = overall(sessions)
@@ -140,12 +187,17 @@ def main():
     parser.add_argument("--lang", choices=i18n.available(),
                         help="on-screen language until one is chosen on the device "
                              f"(default: the system's, here {i18n.detect()})")
+    parser.add_argument("--no-update", action="store_true",
+                        help="run this copy of the code and never look for updates")
+    parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args()
+    if not args.snapshot and not args.no_update:
+        updates.launch()
     settings = Settings(args.lang or i18n.detect())
     if args.snapshot:
         return snapshot(args.snapshot, not args.light,
                         i18n.load(args.lang) if args.lang else settings.text)
-    return run(not args.light, not args.no_led, args.remote, settings)
+    return run(not args.light, not args.no_led, args.remote, settings, not args.no_update)
 
 
 if __name__ == "__main__":

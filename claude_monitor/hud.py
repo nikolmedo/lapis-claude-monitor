@@ -99,6 +99,23 @@ def outline(c, x, y, w, h, cut=8, dotted=False):
             c.rect(x + w - 1, y + dy, 1, 3, ink=False)
 
 
+def rounded(c, x, y, w, h, radius, ink=True):
+    """Filled box with round corners."""
+    for dy in range(h):
+        depth = radius - min(dy, h - 1 - dy) - 0.5
+        inset = round(radius - math.sqrt(radius ** 2 - depth ** 2)) if depth > 0 else 0
+        c.rect(x + inset, y + dy, w - 2 * inset, 1, ink)
+
+
+def key_cap(c, x, y, text, font):
+    """A key's name in a round outline. Returns its right end."""
+    width = max(21, font.width(text) + 12)
+    rounded(c, x, y, width, 21, 6)
+    rounded(c, x + 1, y + 1, width - 2, 19, 5, ink=False)
+    c.text(x + (width - font.width(text)) // 2, y + 15, text, font)
+    return x + width
+
+
 def bar(c, x, y, w, h, percent, cells=20):
     """Bar made of cells; empty cells show a single dot."""
     step = w / cells

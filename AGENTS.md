@@ -8,6 +8,7 @@ Guidance for coding agents working on this repository. See
 ```sh
 python3 -m unittest discover -s tests -t .        # run all tests
 python3 -m unittest tests.test_ui                 # run one module
+python3 -m claude_monitor --no-update             # run this code, not a newer release
 python3 -m claude_monitor --snapshot /tmp/f.png   # render real local data to a PNG
 journalctl --user -u claude-monitor -n 30         # read the service log
 ```
@@ -22,12 +23,15 @@ There is no build step, linter or package to install.
 | `claude_monitor/sources.py` | Sessions, remote sessions, usage, polling threads (`Feed`) |
 | `claude_monitor/ui.py` | Screen layout and animation |
 | `claude_monitor/settings.py` | Settings saved on the device, and their screen's state |
+| `claude_monitor/updates.py` | Finds, installs and starts new releases |
 | `claude_monitor/i18n.py` | Loads and checks on-screen text; picks the language |
 | `claude_monitor/languages/*.toml` | On-screen text, one file per language |
 | `claude_monitor/hud.py` | Drawing blocks: pixel font, digits, rings, plates |
 | `claude_monitor/draw.py` | 1-bit canvas, FreeType bindings, PNG output |
 | `claude_monitor/window.py` | `lapis-hwserviced` app-window protocol client |
 | `claude_monitor/led.py` | LED grants through `LedControl` |
+| `tools/bump.py` | Raises `__version__`, for the Release workflow |
+| `.github/workflows/` | Tests, and the release package |
 
 Data flows one way: `Feed` polls, `compose()` draws the static scene when the
 content changes, `animate()` adds motion per frame, and `Window.submit()` sends it.
@@ -55,6 +59,8 @@ content changes, `animate()` adds motion per frame, and `Window.submit()` sends 
 - When a remote status is unclear, prefer a false alert over a missed permission
   request (`_WAITING_WORD` in `sources.py`).
 - A failing source must never stop the monitor. Show the problem and keep going.
+- Never restart into a new version without the user accepting it, and never let the
+  question hide the headline or the first cards.
 - Poll and draw only while the window is on display.
 
 ## Pitfalls
@@ -86,6 +92,13 @@ and cover changes with tests.
 **LED.** A grant exists only while the window is on display, starts shortly after
 the first presented frame, and must be renewed. The direct `Led` interface is not
 for apps.
+
+**Updates.** The service starts the checkout, which replaces itself with the newest
+version in `~/.local/share/claude-monitor/versions` (`updates.launch`). Older versions
+therefore start newer ones: keep accepting every existing command-line option, keep
+`--version` printing only the number, and keep the package's name and layout
+(`claude-monitor-X.Y.Z.tar.gz`). A checkout older than the installed version does not run
+your changes: use `--no-update`. Only the Release workflow changes `__version__`.
 
 **Animation.** `CYCLE` frames are cached per scene, so every motion must repeat
 within `CYCLE` frames.

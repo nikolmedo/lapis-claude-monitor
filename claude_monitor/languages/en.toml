@@ -3,6 +3,7 @@
 # To add a language, copy this file to <code>.toml (fr.toml, pt_BR.toml), translate the
 # values and run the tests, which check that every text fits. Keep the {placeholders}.
 # Most text is drawn in capitals with a pixel font: A-Z with accents, digits and % : - / . ?
+# [card], [settings] and [update] use a regular font.
 
 name = "English"  # the language's own name, as listed in the settings
 days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -59,7 +60,25 @@ date = "{weekday} {month} {day} {time}"
 no_reset = "no reset"
 
 [settings]
-title = "SETTINGS"
-language = "LANGUAGE"
+title = "Settings"
+language = "Language"
+updates = "Updates"
 automatic = "Automatic ({language})"  # follows the system
-hints = "SWIPE MOVE   A SELECT   FINGERPRINT BACK"
+select = "↑ ↓ Select   ‹ › Edit"  # swipes
+change = "Change"  # what A does
+click = "Click"  # pressing the fingerprint sensor
+close = "Close"
+
+[update]  # the first seven are the state shown in the settings
+idle = "Check now"
+checking = "Checking…"
+downloading = "Downloading…"
+current = "Up to date"
+ready = "{version} ready"
+failed = "Failed, try again"
+off = "Off"
+check = "Check"
+restart = "Restart"
+later = "Later"
+title = "Version {version} is ready"
+question = "Restart the monitor to open it?"

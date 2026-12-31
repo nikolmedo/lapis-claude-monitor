@@ -1,0 +1,56 @@
+# Raises the version, tags it and publishes the package that the monitor installs.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Part of the version to raise ("current" releases it as it is)
+        type: choice
+        options: [patch, minor, major, current]
+        default: patch
+
+concurrency: release
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PART: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Raise the version
+        run: |
+          version=$(/usr/bin/python3 tools/bump.py "$PART")
+          if git rev-parse -q --verify "refs/tags/v$version"; then
+            echo "::error::v$version already exists"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --quiet || git commit -am "Release $version"
+          git tag "v$version"
+      - name: Build the package
+        run: |
+          git archive --prefix="claude-monitor-$VERSION/" -o "claude-monitor-$VERSION.tar.gz" \
+            "v$VERSION" claude_monitor LICENSE README.md
+      - name: Publish
+        run: |
+          git push --atomic origin HEAD:main "v$VERSION"
+          # Uploads the package before publishing, so no monitor sees a release without it.
+          gh release create "v$VERSION" "claude-monitor-$VERSION.tar.gz" \
+            --verify-tag --title "v$VERSION" --generate-notes
