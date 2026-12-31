@@ -182,11 +182,12 @@ python3 -m unittest discover -s tests -t .
 To publish a version, run the **Release** workflow from the repository's Actions tab, or:
 
 ```sh
-gh workflow run release.yml -f version=patch      # or minor, major, current
+gh workflow run release.yml -f version=patch      # or minor, major
 ```
 
-It runs the tests, raises `__version__`, commits and tags it on `main`, and publishes the
-package that monitors install. `current` releases the version as it is in the code.
+It runs the tests, raises the version of the last release, and publishes the package that
+monitors install. The release's tag is the only place that holds the version: there is no
+file to edit. A git checkout takes its version from the last tag it includes.
 
 See [AGENTS.md](AGENTS.md) for the architecture and the project's rules.
 

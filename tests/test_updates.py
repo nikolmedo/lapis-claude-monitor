@@ -2,7 +2,6 @@ import contextlib
 import hashlib
 import io
 import json
-import re
 import tarfile
 import tempfile
 import threading
@@ -25,6 +24,7 @@ class Base(unittest.TestCase):
         self.versions = self.folder / "data/versions"
         self.log = io.StringIO()
         for context in (mock.patch.object(updates, "VERSIONS", self.versions),
+                        mock.patch.object(updates, "__version__", "1.0.0"),
                         mock.patch.object(updates, "LATEST_URL", (self.folder / "latest").as_uri()),
                         contextlib.redirect_stdout(self.log)):
             context.__enter__()
@@ -36,17 +36,16 @@ class Base(unittest.TestCase):
         def tag(info):
             return None if "__pycache__" in info.name else info
 
-        source = (ROOT / "claude_monitor/__init__.py").read_text()
-        init = re.sub(r'"[\d.]+"', f'"{inside or version}"', source, count=1).encode()
+        number = (inside or version).encode()
         name = f"claude-monitor-{version}"
         package = self.folder / f"{name}.tar.gz"
         with tarfile.open(package, "w:gz") as tar:
             for file in (ROOT / "claude_monitor").rglob("*"):
-                if file.name != "__init__.py" and file.is_file():
+                if file.name != "VERSION" and file.is_file():
                     tar.add(file, f"{name}/{file.relative_to(ROOT)}", filter=tag)
-            info = tarfile.TarInfo(f"{name}/claude_monitor/__init__.py")
-            info.size = len(init)
-            tar.addfile(info, io.BytesIO(init))
+            info = tarfile.TarInfo(f"{name}/claude_monitor/VERSION")
+            info.size = len(number)
+            tar.addfile(info, io.BytesIO(number))
         digest = digest or hashlib.sha256(package.read_bytes()).hexdigest()
         (self.folder / "latest").write_text(json.dumps({"tag_name": f"v{version}", "assets": [
             {"name": package.name, "digest": f"sha256:{digest}",
@@ -65,7 +64,7 @@ class Updating(Base):
         self.assertEqual(self.installed(), ["99.0.0"])
 
     def test_same_or_older_release_is_ignored(self):
-        for version in (__version__, "0.0.1"):
+        for version in ("1.0.0", "0.0.1"):
             self.publish(version)
             self.updater.update()
             self.assertEqual((self.updater.state, self.updater.prompt), (updates.CURRENT, False))
@@ -128,8 +127,8 @@ class Starting(Base):
 
 class Versions(unittest.TestCase):
     def test_bump(self):
-        self.assertEqual([bump("1.2.3", p) for p in ("current", "patch", "minor", "major")],
-                         ["1.2.3", "1.2.4", "1.3.0", "2.0.0"])
+        self.assertEqual([bump("v1.2.3", p) for p in ("patch", "minor", "major")],
+                         ["1.2.4", "1.3.0", "2.0.0"])
 
     def test_parse(self):
         self.assertEqual(updates.parse("v1.20.3"), (1, 20, 3))

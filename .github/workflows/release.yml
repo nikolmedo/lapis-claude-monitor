@@ -1,13 +1,14 @@
-# Raises the version, tags it and publishes the package that the monitor installs.
+# Publishes the package that the monitor installs. The version is the last tag, raised;
+# it goes into the package and the new tag, not into the repository.
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Part of the version to raise ("current" releases it as it is)
+        description: Part of the version to raise
         type: choice
-        options: [patch, minor, major, current]
+        options: [patch, minor, major]
         default: patch
 
 concurrency: release
@@ -29,28 +30,26 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PART: ${{ inputs.version }}
     steps:
+      - run: sudo apt-get update && sudo apt-get install -y fonts-liberation libfreetype6
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Raise the version
+      - name: Choose the version
         run: |
-          version=$(/usr/bin/python3 tools/bump.py "$PART")
-          if git rev-parse -q --verify "refs/tags/v$version"; then
-            echo "::error::v$version already exists"
-            exit 1
-          fi
+          last=$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)
+          version=$(/usr/bin/python3 tools/bump.py "${last:-v0.0.0}" "$PART")
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git diff --quiet || git commit -am "Release $version"
-          git tag "v$version"
       - name: Build the package
         run: |
-          git archive --prefix="claude-monitor-$VERSION/" -o "claude-monitor-$VERSION.tar.gz" \
-            "v$VERSION" claude_monitor LICENSE README.md
+          mkdir -p "build/claude-monitor-$VERSION"
+          git archive HEAD claude_monitor LICENSE README.md | tar -x -C "build/claude-monitor-$VERSION"
+          echo "$VERSION" > "build/claude-monitor-$VERSION/claude_monitor/VERSION"
+          tar -czf "claude-monitor-$VERSION.tar.gz" -C build "claude-monitor-$VERSION"
+          cd "build/claude-monitor-$VERSION"
+          test "$(/usr/bin/python3 -m claude_monitor --version)" = "$VERSION"
       - name: Publish
         run: |
-          git push --atomic origin HEAD:main "v$VERSION"
-          # Uploads the package before publishing, so no monitor sees a release without it.
+          # Creates the tag, and uploads the package before publishing, so no monitor
+          # sees a release without it.
           gh release create "v$VERSION" "claude-monitor-$VERSION.tar.gz" \
-            --verify-tag --title "v$VERSION" --generate-notes
+            --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes

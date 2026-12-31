@@ -30,7 +30,7 @@ There is no build step, linter or package to install.
 | `claude_monitor/draw.py` | 1-bit canvas, FreeType bindings, PNG output |
 | `claude_monitor/window.py` | `lapis-hwserviced` app-window protocol client |
 | `claude_monitor/led.py` | LED grants through `LedControl` |
-| `tools/bump.py` | Raises `__version__`, for the Release workflow |
+| `tools/bump.py` | Works out the next version, for the Release workflow |
 | `.github/workflows/` | Tests, and the release package |
 
 Data flows one way: `Feed` polls, `compose()` draws the static scene when the
@@ -98,7 +98,9 @@ version in `~/.local/share/claude-monitor/versions` (`updates.launch`). Older ve
 therefore start newer ones: keep accepting every existing command-line option, keep
 `--version` printing only the number, and keep the package's name and layout
 (`claude-monitor-X.Y.Z.tar.gz`). A checkout older than the installed version does not run
-your changes: use `--no-update`. Only the Release workflow changes `__version__`.
+your changes: use `--no-update`. The version is the release's
+tag: the Release workflow writes it to `claude_monitor/VERSION` in the package, and a
+checkout asks git. Never commit that file.
 
 **Animation.** `CYCLE` frames are cached per scene, so every motion must repeat
 within `CYCLE` frames.
