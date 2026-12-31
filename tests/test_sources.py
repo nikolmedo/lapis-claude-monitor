@@ -1,9 +1,12 @@
+import contextlib
+import io
 import json
 import os
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 from claude_monitor import i18n, sources as s
@@ -101,6 +104,22 @@ class Sessions(unittest.TestCase):
             {"id": "session_2", "status": "running", "worker_status": "requires_action"}]}, 0)
         local = [s.Session("x", "local", "p", s.BUSY, 0)]
         self.assertEqual(overall(s.combine(local, rows)), s.WAITING)
+
+
+
+class Polling(unittest.TestCase):
+    def test_remote_waits_longer_after_a_failure(self):
+        class Stop(Exception):
+            pass
+
+        feed = s.Feed.__new__(s.Feed)  # without its threads
+        feed.visible, feed.remote_error = mock.Mock(), ""
+        with mock.patch.object(s, "read_remote", side_effect=[[], RuntimeError("busy"), []]), \
+                mock.patch("time.sleep", side_effect=[None, None, Stop]) as sleep, \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(Stop):
+            feed._watch_remote()
+        self.assertEqual([c.args[0] for c in sleep.call_args_list],
+                         [s.REMOTE_EVERY, s.REMOTE_RETRY, s.REMOTE_EVERY])
 
 
 if __name__ == "__main__":

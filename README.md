@@ -145,7 +145,7 @@ Local and remote sessions count together. The first match wins:
 |---|---|---|
 | Open local sessions | `claude agents --json --all` | On change, or every 15 s |
 | Recently closed sessions | Transcripts in `~/.claude/projects` | Same as above |
-| Remote sessions | The CLI's `list_cloud_sessions` query | 30 s |
+| Remote sessions | The CLI's `list_cloud_sessions` query | 10 s, or 30 s after a failure |
 | Plan usage | `claude -p "/usage"` | 5 min |
 | Updates | The latest release, from the GitHub API | At start, then daily |
 
@@ -161,7 +161,7 @@ reads your credentials: the CLI uses its own sign-in.
   may change in any Claude Code release.
 - **Remote permission requests are not verified yet.** The state is inferred
   from the service's status words, and none has been observed waiting so far.
-- **Remote changes can take about 30 seconds to appear.**
+- **Remote changes can take 10 to 15 seconds to appear.**
 
 ## Troubleshooting
 

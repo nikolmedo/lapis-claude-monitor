@@ -23,7 +23,8 @@ PROBE_DIR = Path.home() / ".cache/claude-monitor"  # cwd of our own queries, use
 RECENT_SECONDS = 3600
 SESSIONS_MAX_AGE = 15  # seconds between reads when nothing seems to change
 USAGE_EVERY = 300
-REMOTE_EVERY = 30
+REMOTE_EVERY = 10
+REMOTE_RETRY = 30  # after a failure, to go easy on the service
 
 WAITING, BUSY, DONE, FAILED, NEW, CLOSED = "waiting", "busy", "done", "failed", "new", "closed"
 _ORDER = {WAITING: 0, FAILED: 1, BUSY: 2, DONE: 3, NEW: 4, CLOSED: 5}
@@ -370,7 +371,7 @@ class Feed:
                 if error != self.remote_error:
                     print("remote:", error, flush=True)
                 self._remote, self.remote_error = [], error
-            time.sleep(REMOTE_EVERY)
+            time.sleep(REMOTE_RETRY if self.remote_error else REMOTE_EVERY)
 
     def _watch_usage(self):
         while True:
