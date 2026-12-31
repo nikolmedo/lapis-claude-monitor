@@ -10,8 +10,9 @@ from . import __version__, i18n, updates
 from .draw import write_png
 from .settings import ROWS, Settings
 from .sources import BUSY, DONE, WAITING, Feed, read_sessions, read_usage
-from .ui import (CYCLE, FPS, VISIBLE_CARDS, animate, compose, compose_settings, draw_prompt,
-                 overall)
+from .themes import DEFAULT, THEMES
+from .themes.common import CYCLE, FPS, overall
+from .ui import compose_settings, draw_prompt
 
 TITLE = "Claude Monitor"
 CLICK_NOISE = 0.4  # a click on the fingerprint sensor can also read as a swipe
@@ -20,13 +21,13 @@ PROMPT_GUARD = 1.0  # a press this soon after a question was meant for something
 LED_COLORS = {WAITING: (255, 90, 0), BUSY: (0, 40, 160), DONE: (0, 120, 20)}
 
 
-def snapshot(path, dark, text):
+def snapshot(path, dark, text, theme):
     """Read everything once and save a PNG, without using the display."""
     class Once:
         sessions, sessions_error = read_sessions(), ""
         limits, limits_error, limits_at = read_usage(), "", time.time()
         remote_error = ""
-    write_png(path, animate(compose(Once, text), 4).to_wire(dark), scale=2)
+    write_png(path, theme.animate(theme.compose(Once, text), 4).to_wire(dark), scale=2)
 
 
 class Controls:
@@ -64,8 +65,8 @@ class Controls:
             if name in ("swipe_up", "swipe_down"):  # the selection follows the finger
                 settings.move(1 if name == "swipe_down" else -1)
             elif name in ("a_down", "swipe_left", "swipe_right"):
-                if ROWS[settings.row] == "language":
-                    settings.change_language(-1 if name == "swipe_right" else 1)
+                if ROWS[settings.row] != "updates":
+                    settings.change(-1 if name == "swipe_right" else 1)
                 elif name == "a_down" and updater.state == updates.READY:
                     self.restart = True
                 elif name == "a_down":
@@ -128,7 +129,9 @@ def run(dark, use_led, remote, settings, check_updates):
             shown = None
         feed.visible.set()
         sessions = feed.sessions
-        scroll = controls.scroll = max(0, min(controls.scroll, len(sessions or ()) - VISIBLE_CARDS))
+        theme = THEMES[settings.theme]
+        last = len(sessions or ()) - theme.VISIBLE
+        scroll = controls.scroll = max(0, min(controls.scroll, last))
         asking = controls.asking(time.monotonic())
         if window.presented and not confirmed:
             updates.confirm()
@@ -136,24 +139,24 @@ def run(dark, use_led, remote, settings, check_updates):
         # The clock slot refreshes the relative times on the cards.
         if settings.open:
             content = ("settings", settings.choice, settings.lang, settings.row,
-                       updater.state, updater.version)
+                       settings.theme, updater.state, updater.version)
         else:
             content = (sessions, feed.sessions_error, feed.remote_error, feed.limits,
-                       feed.limits_error, settings.lang, scroll, asking and updater.version,
-                       int(time.time() // 20))
+                       feed.limits_error, settings.lang, settings.theme, scroll,
+                       asking and updater.version, int(time.time() // 20))
         if content != composed:
             composed = content
             if settings.open:
                 scene, frames = None, {0: compose_settings(settings, updater).to_wire(dark)}
             else:
-                scene, frames = compose(feed, settings.text, scroll), {}
+                scene, frames = theme.compose(feed, settings.text, scroll), {}
         # Nothing to animate means no redraws.
         animated = scene is not None and scene.animated
         timeout = 1 / FPS if animated else 0.5
         frame = int(time.monotonic() * FPS) % CYCLE if animated else 0
         if window.ready and (force or (content, frame) != shown):
             if frame not in frames:  # the animation loops, so each frame is drawn once
-                canvas = animate(scene, frame)
+                canvas = theme.animate(scene, frame)
                 if asking:
                     draw_prompt(canvas, settings.text, updater.version)
                 frames[frame] = canvas.to_wire(dark)
@@ -187,16 +190,19 @@ def main():
     parser.add_argument("--lang", choices=i18n.available(),
                         help="on-screen language until one is chosen on the device "
                              f"(default: the system's, here {i18n.detect()})")
+    parser.add_argument("--theme", choices=THEMES,
+                        help=f"look until one is chosen on the device (default: {DEFAULT})")
     parser.add_argument("--no-update", action="store_true",
                         help="run this copy of the code and never look for updates")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args()
     if not args.snapshot and not args.no_update:
         updates.launch()
-    settings = Settings(args.lang or i18n.detect())
+    settings = Settings(args.lang or i18n.detect(), default_theme=args.theme or DEFAULT)
     if args.snapshot:
         return snapshot(args.snapshot, not args.light,
-                        i18n.load(args.lang) if args.lang else settings.text)
+                        i18n.load(args.lang) if args.lang else settings.text,
+                        THEMES[args.theme or settings.theme])
     return run(not args.light, not args.no_led, args.remote, settings, not args.no_update)
 
 

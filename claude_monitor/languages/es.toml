@@ -54,9 +54,21 @@ weekday = "{weekday} {time}"
 date = "{weekday} {day} {month} {time}"
 no_reset = "sin reinicio"
 
+[retro]
+usage = "Uso"
+sessions = "Sesiones"
+
+[theme]
+tech = "Tech"
+clean = "Limpio"
+terminal = "Terminal"
+retro = "Retro"
+focus = "Foco"
+
 [settings]
 title = "Ajustes"
 language = "Idioma"
+theme = "Tema"
 updates = "Actualizaciones"
 automatic = "Automático ({language})"
 select = "↑ ↓ Elegir   ‹ › Editar"

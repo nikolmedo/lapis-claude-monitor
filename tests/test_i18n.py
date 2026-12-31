@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from claude_monitor import i18n, ui
+from claude_monitor.themes import THEMES, common
 from claude_monitor.hud import _GLYPHS, micro_width
 from claude_monitor.sources import Limit
 
@@ -35,7 +36,7 @@ class Languages(unittest.TestCase):
         def check(t):
             widest = SAMPLE | {"weekday": max(t["days"], key=len),
                                "month": max(t["months"], key=len),
-                               "ago": ui.ago(t, 23 * 3600 + 59 * 60)}
+                               "ago": common.ago(t, 23 * 3600 + 59 * 60)}
             widest["when"] = t["time.weekday"].format(**widest)
             for key, value in t.items():
                 section = key.split(".")[0]
@@ -65,6 +66,11 @@ class Languages(unittest.TestCase):
             for name in i18n.names().values():
                 text = "‹ " + t["settings.automatic"].format(language=name) + " ›"
                 self.assertLessEqual(row(t["settings.language"]) + row(text), 340, name)
+            for name in THEMES:
+                text = f"‹ {t['theme.' + name]} ›"
+                self.assertLessEqual(row(t["settings.theme"]) + row(text), 340)
+            for key, width in (("usage", 60), ("sessions", 170)):
+                self.assertLessEqual(ui.SMALL.width(t["retro." + key]), width, key)
             width = ui.PROMPT[2] - 28
             self.assertLessEqual(row(t["update.title"].format(version="10.20.30")), width)
             self.assertLessEqual(ui.SMALL.width(t["update.question"]), width)
@@ -74,7 +80,7 @@ class Languages(unittest.TestCase):
     def test_pixel_font_has_every_letter(self):
         def check(t):
             for key, value in t.items():
-                if key.startswith(("card.", "settings.", "update.")) or key == "name":
+                if key.startswith(("card.", "retro.", "theme.", "settings.", "update.")) or key == "name":
                     continue  # drawn with a regular font
                 text = "".join(value) if isinstance(value, list) else value.format_map(
                     dict.fromkeys([*SAMPLE, "weekday", "month", "ago", "when"], ""))
@@ -116,10 +122,10 @@ class Dates(unittest.TestCase):
         now = datetime(2027, 1, 1, 22, 0).astimezone()
         later = Limit("session", 1, datetime(2027, 1, 2, 1, 40).astimezone(), "")
         en, es = i18n.load("en"), i18n.load("es")
-        self.assertEqual(ui.reset_label(en, later, now), "sat jan 2 01:40")
-        self.assertEqual(ui.reset_label(es, later, now), "sáb 2 ene 01:40")
-        self.assertEqual(ui.reset_label(es, later, now, short=True), "sáb 01:40")
-        self.assertEqual(ui.reset_label(es, later, later.resets), "hoy 01:40")
+        self.assertEqual(common.reset_label(en, later, now), "sat jan 2 01:40")
+        self.assertEqual(common.reset_label(es, later, now), "sáb 2 ene 01:40")
+        self.assertEqual(common.reset_label(es, later, now, short=True), "sáb 01:40")
+        self.assertEqual(common.reset_label(es, later, later.resets), "hoy 01:40")
 
 
 if __name__ == "__main__":

@@ -5,15 +5,16 @@ import os
 from pathlib import Path
 
 from . import i18n
+from .themes import DEFAULT, THEMES
 
 PATH = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config",
             "claude-monitor/settings.json")
-ROWS = ("language", "updates")
+ROWS = ("language", "theme", "updates")
 
 
 class Settings:
-    def __init__(self, default_lang, path=PATH):
-        self._default, self._path = default_lang, path
+    def __init__(self, default_lang, path=PATH, default_theme=DEFAULT):
+        self._default, self._path, self._default_theme = default_lang, path, default_theme
         self._saved = self._read()
         self.open = False
         self.row = 0  # index in ROWS
@@ -44,17 +45,33 @@ class Settings:
         """The name of the language on screen."""
         return self.text["name"]
 
+    @property
+    def theme(self):
+        name = self._saved.get("theme")
+        return name if isinstance(name, str) and name in THEMES else self._default_theme
+
     def toggle(self):
         self.open, self.row = not self.open, 0
 
     def move(self, step):
         self.row = max(0, min(self.row + step, len(ROWS) - 1))
 
+    def change(self, step):
+        """Apply the next or previous value of the selected row, and keep it."""
+        if ROWS[self.row] == "language":
+            self.change_language(step)
+        elif ROWS[self.row] == "theme":
+            names = list(THEMES)
+            self._saved["theme"] = names[(names.index(self.theme) + step) % len(names)]
+            self._save()
+
     def change_language(self, step):
-        """Apply the next or previous language now and keep it for the next start."""
         codes = ["", *i18n.available()]  # "" follows the default
         self._saved["lang"] = codes[(codes.index(self.choice) + step) % len(codes)]
         self.text = i18n.load(self.lang)
+        self._save()
+
+    def _save(self):
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             draft = self._path.with_suffix(".tmp")

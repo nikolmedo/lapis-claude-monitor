@@ -14,6 +14,7 @@ Claude Code sessions, which ones need you, and how much of your plan is left.
 - **Plan usage:** the 5-hour session limit and the weekly limits, each with its
   reset time.
 - **LED alerts:** the color tells you whether to look at the screen.
+- **Themes:** five looks to choose from on the device.
 - **Updates:** new releases are downloaded for you, and open when you accept.
 - **No dependencies:** only Python, PyGObject and FreeType, which ship with the
   device image.
@@ -63,10 +64,30 @@ python3 -m claude_monitor --snapshot frame.png    # preview without the display
 | `--remote` | Include remote and cloud sessions. On in the service file. |
 | `--light` | Black on white instead of white on black. |
 | `--lang CODE` | Language to use until you choose one in the settings, such as `en` or `es`. With `--snapshot`, it always applies. |
+| `--theme NAME` | Theme to use until you choose one in the settings: `tech`, `clean`, `terminal`, `retro` or `focus`. With `--snapshot`, it always applies. |
 | `--no-led` | Leave the LED alone. |
 | `--no-update` | Run this copy of the code and never look for updates. Use it for development. |
 | `--version` | Print the version and exit. |
 | `--snapshot PNG` | Save one frame of local sessions and usage, then exit. |
+
+### Themes
+
+Click the fingerprint sensor to open the settings, swipe down to **Theme** and swipe left
+or right, or press A, to change it. It applies at once and is kept for the next start.
+
+| Tech | Clean |
+|---|---|
+| ![Tech theme](docs/screenshot.png) | ![Clean theme](docs/theme-clean.png) |
+| **Terminal** | **Retro** |
+| ![Terminal theme](docs/theme-terminal.png) | ![Retro theme](docs/theme-retro.png) |
+| **Focus** | |
+| ![Focus theme](docs/theme-focus.png) | |
+
+- **Tech** is the default: a HUD with the plan usage in a ring.
+- **Clean** has plain type and one row per session.
+- **Terminal** shows the most sessions, eight at a time.
+- **Retro** has the windows of an early black and white computer.
+- **Focus** shows one session in large type, to read from afar. Swipe to see the others.
 
 ### Updates
 
@@ -126,8 +147,9 @@ font covers the Latin alphabet with common accents, but not other scripts.
 | `NEW` | Open, with no messages yet |
 | `CLOSED` | Closed, or remote and offline |
 
-The ring around the session usage spins only while at least one agent is
-working.
+In the Tech theme, the ring around the session usage spins only while at least one
+agent is working. Every other theme has its own sign of that: the line below the
+headline, the blinking cursor or the clock.
 
 ### LED
 
@@ -169,7 +191,7 @@ reads your credentials: the CLI uses its own sign-in.
 |---|---|
 | `NO REM` on screen | The remote query failed. The log has the reason. If it mentions a Claude Code session, restart the service from a normal terminal. |
 | A remote session shows the wrong state | Look for `remote:` in the log. It lists each state with the original status words. |
-| `UNAVAILABLE` under the ring | Usage could not be read. Run `claude -p "/usage"` to see why. |
+| `UNAVAILABLE` instead of the usage | Usage could not be read. Run `claude -p "/usage"` to see why. |
 | `Failed, try again` in the settings | The update failed. Look for `updates:` in the log. |
 | `NO DATA` or `NO CONNECTION` | `claude agents --json --all` is failing. Run it by hand. |
 

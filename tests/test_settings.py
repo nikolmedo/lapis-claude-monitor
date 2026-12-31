@@ -7,7 +7,8 @@ from unittest import mock
 
 from claude_monitor import i18n, updates
 from claude_monitor.__main__ import CLICK_NOISE, PROMPT_GUARD, Controls
-from claude_monitor.settings import Settings
+from claude_monitor.settings import ROWS, Settings
+from claude_monitor.themes import THEMES
 from claude_monitor.ui import compose_settings
 
 
@@ -35,6 +36,20 @@ class Saving(Base):
         self.pick(settings, "es")
         self.pick(settings, "")
         self.assertEqual((settings.lang, Settings("es", self.path).lang), ("en", "es"))
+
+    def test_theme_is_kept(self):
+        settings = Settings("en", self.path)
+        self.assertEqual(settings.theme, "tech")
+        settings.row = ROWS.index("theme")
+        settings.change(-1)
+        self.assertEqual(settings.theme, list(THEMES)[-1])
+        self.assertEqual((Settings("en", self.path).theme, settings.choice), (settings.theme, ""))
+
+    def test_unknown_themes_are_ignored(self):
+        self.path.parent.mkdir()
+        for content in ('{"theme": "zz"}', '{"theme": ["retro"]}'):
+            self.path.write_text(content)
+            self.assertEqual(Settings("en", self.path).theme, "tech")
 
     def test_bad_files_are_ignored(self):
         self.path.parent.mkdir()
@@ -74,7 +89,7 @@ class Inputs(Base):
         self.feed.refresh_usage.assert_not_called()
 
     def test_check_for_updates_and_restart(self):
-        self.press("fingerprint_down", "swipe_down", "swipe_left")
+        self.press("fingerprint_down", "swipe_down", "swipe_down", "swipe_left")
         self.updater.check.assert_not_called()
         self.press("a_down", start=10)
         self.updater.check.assert_called_once()
@@ -119,7 +134,7 @@ class Screen(Base):
             settings = Settings(code, self.path)
             for state in ("idle", "checking", "downloading", "current", "ready", "failed", "off"):
                 updater = mock.Mock(state=state, version="9.0.0")
-                for settings.row in (0, 1):
+                for settings.row in range(len(ROWS)):
                     self.assertFalse(any(compose_settings(settings, updater).rows[214:]))
 
 

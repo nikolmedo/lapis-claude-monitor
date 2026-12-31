@@ -10,7 +10,7 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 from claude_monitor import i18n, sources as s
-from claude_monitor.ui import overall, reset_label
+from claude_monitor.themes.common import overall, reset_label
 
 LA = ZoneInfo("America/Los_Angeles")
 USAGE = """You are currently using your subscription to power your Claude Code usage

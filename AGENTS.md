@@ -21,7 +21,8 @@ There is no build step, linter or package to install.
 |---|---|
 | `claude_monitor/__main__.py` | Arguments, main loop, input handling, LED colors |
 | `claude_monitor/sources.py` | Sessions, remote sessions, usage, polling threads (`Feed`) |
-| `claude_monitor/ui.py` | Screen layout and animation |
+| `claude_monitor/themes/` | Layout and animation, one module per theme. `common.py` is shared |
+| `claude_monitor/ui.py` | The settings screen and the question about updates |
 | `claude_monitor/settings.py` | Settings saved on the device, and their screen's state |
 | `claude_monitor/updates.py` | Finds, installs and starts new releases |
 | `claude_monitor/i18n.py` | Loads and checks on-screen text; picks the language |
@@ -34,7 +35,7 @@ There is no build step, linter or package to install.
 | `.github/workflows/` | Tests, and the release package |
 
 Data flows one way: `Feed` polls, `compose()` draws the static scene when the
-content changes, `animate()` adds motion per frame, and `Window.submit()` sends it.
+content changes, `animate()` (both in the theme) adds motion per frame, and `Window.submit()` sends it.
 
 ## Rules
 
@@ -54,7 +55,8 @@ content changes, `animate()` adds motion per frame, and `Window.submit()` sends 
 
 - LED and headline priority, over local and remote sessions together: waiting for
   the user, then working, then nothing running. No data yet means LED off.
-- The usage ring and the header trail move only while at least one agent is
+- In every theme, the sign that agents are working (in Tech, the usage ring and the
+  header trail) moves only while at least one agent is
   working, even if its card is scrolled out of view. A waiting card still blinks.
 - When a remote status is unclear, prefer a false alert over a missed permission
   request (`_WAITING_WORD` in `sources.py`).
@@ -105,10 +107,14 @@ checkout asks git. Never commit that file.
 **Animation.** `CYCLE` frames are cached per scene, so every motion must repeat
 within `CYCLE` frames.
 
+**Themes.** `themes/__init__.py` says what a module needs. Leave the headline and the first
+session above y = 121, where the question about updates starts. `tests/test_ui.py` checks
+motion and margins for every theme.
+
 ## Before finishing a change
 
 1. Run the tests.
 2. For visual changes, render a snapshot and look at it. Check every
-   language, long titles, an empty list, more than four sessions, and the error states.
+   theme and language, long titles, an empty list, more than four sessions, and the error states.
 3. Tell the user to restart the service. The running one keeps the old code.
 4. Update `README.md` if options, states or data sources changed.
