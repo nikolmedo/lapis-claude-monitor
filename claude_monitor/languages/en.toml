@@ -1,0 +1,65 @@
+# On-screen text. This file is the reference: every other language has the same keys.
+#
+# To add a language, copy this file to <code>.toml (fr.toml, pt_BR.toml), translate the
+# values and run the tests, which check that every text fits. Keep the {placeholders}.
+# Most text is drawn in capitals with a pixel font: A-Z with accents, digits and % : - / . ?
+
+name = "English"  # the language's own name, as listed in the settings
+days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+[headline]  # large, at the top
+waiting = "NEEDS YOU"
+busy = "WORKING"
+done = "ALL DONE"
+quiet = "ALL QUIET"
+loading = "SEARCHING"
+no_data = "NO DATA"
+disconnected = "NO CONNECTION"
+
+[state]  # on each card, before the elapsed time
+waiting = "WAITING"
+approve = "APPROVE"
+answer = "ANSWER"
+busy = "WORKING"
+done = "DONE"
+failed = "FAILED"
+new = "NEW"
+closed = "CLOSED"
+
+[card]
+untitled = "Untitled"
+remote = "Remote"
+cloud = "Cloud"
+
+[list]
+empty = "NO SESSIONS IN THE LAST HOUR"
+count = "{count} SES"
+no_remote = "NO REM"  # the remote sessions query failed
+
+[usage]
+session = "SESSION"
+used = "% USED"
+quota = "QUOTA"  # instead of "used" while there is no number
+week = "WEEK"
+week_model = "WEEK {model}"
+loading = "LOADING"
+unavailable = "UNAVAILABLE"
+stale = "DATA {ago} OLD"
+resets = "RESETS {when}"
+
+[time]
+now = "now"
+minutes = "{minutes} min"
+hours = "{hours} h {minutes}"
+days = "{days} d"
+today = "today {time}"
+weekday = "{weekday} {time}"
+date = "{weekday} {month} {day} {time}"
+no_reset = "no reset"
+
+[settings]
+title = "SETTINGS"
+language = "LANGUAGE"
+automatic = "Automatic ({language})"  # follows the system
+hints = "SWIPE MOVE   A SELECT   FINGERPRINT BACK"

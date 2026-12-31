@@ -1,0 +1,12 @@
+[Unit]
+Description=Claude session monitor on the Lapis display
+
+[Service]
+WorkingDirectory=%h/git/lapis-claude-monitor
+ExecStart=/usr/bin/python3 -u -m claude_monitor --remote
+Restart=on-failure
+RestartSec=5
+MemoryMax=1G
+
+[Install]
+WantedBy=default.target

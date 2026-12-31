@@ -1,0 +1,61 @@
+# See en.toml for what each text is and how to add a language.
+
+name = "Español"
+days = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+[headline]
+waiting = "TE ESPERA"
+busy = "EN CURSO"
+done = "TODO LISTO"
+quiet = "EN CALMA"
+loading = "BUSCANDO"
+no_data = "SIN DATOS"
+disconnected = "SIN CONEXIÓN"
+
+[state]
+waiting = "ESPERA"
+approve = "APROBAR"
+answer = "RESPONDER"
+busy = "EN CURSO"
+done = "TERMINÓ"
+failed = "FALLÓ"
+new = "NUEVA"
+closed = "CERRADA"
+
+[card]
+untitled = "Sin título"
+remote = "Remoto"
+cloud = "Nube"
+
+[list]
+empty = "SIN SESIONES EN LA ÚLTIMA HORA"
+count = "{count} SES"
+no_remote = "SIN REM"
+
+[usage]
+session = "SESIÓN"
+used = "% USADO"
+quota = "CUOTA"
+week = "SEMANA"
+week_model = "SEM {model}"
+loading = "LEYENDO"
+unavailable = "NO DISPONIBLE"
+stale = "DATO DE HACE {ago}"
+resets = "REINICIA {when}"
+
+[time]
+now = "ahora"
+minutes = "{minutes} min"
+hours = "{hours} h {minutes}"
+days = "{days} d"
+today = "hoy {time}"
+weekday = "{weekday} {time}"
+date = "{weekday} {day} {month} {time}"
+no_reset = "sin reinicio"
+
+[settings]
+title = "AJUSTES"
+language = "IDIOMA"
+automatic = "Automático ({language})"
+hints = "DESLIZA MOVER   A ELEGIR   HUELLA VOLVER"

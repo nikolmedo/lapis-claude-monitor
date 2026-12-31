@@ -1,0 +1,101 @@
+import contextlib
+import io
+import tempfile
+import unicodedata
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+from claude_monitor import i18n, ui
+from claude_monitor.hud import _GLYPHS, micro_width
+from claude_monitor.sources import Limit
+
+# Widest result allowed for each text, in pixels, and the font scale
+LIMITS = {"headline": (176, 2), "state": (70, 1), "list.empty": (230, 1),
+          "list.count": (47, 1), "list.no_remote": (47, 1),
+          "usage.session": (54, 1), "usage.used": (54, 1), "usage.quota": (54, 1),
+          "settings.title": (360, 2), "settings.language": (380, 1),
+          "settings.hints": (380, 1), "usage": (134, 1), "time": (128, 1)}
+SAMPLE = {"count": 12, "model": "Fable", "minutes": "59", "hours": 23, "days": 6, "time": "23:59",
+          "day": 31}
+
+
+class Languages(unittest.TestCase):
+    def each(self, check):
+        for code in i18n.available():
+            with self.subTest(language=code):
+                check(i18n.read(code))
+
+    def test_complete_and_consistent(self):
+        def check(t):
+            self.assertEqual(i18n.problems(t, i18n.read("en")), {})
+        self.each(check)
+
+    def test_texts_fit(self):
+        def check(t):
+            widest = SAMPLE | {"weekday": max(t["days"], key=len),
+                               "month": max(t["months"], key=len),
+                               "ago": ui.ago(t, 23 * 3600 + 59 * 60)}
+            widest["when"] = t["time.weekday"].format(**widest)
+            for key, value in t.items():
+                section = key.split(".")[0]
+                if key in LIMITS or section in LIMITS:
+                    limit, scale = LIMITS.get(key) or LIMITS[section]
+                    text = value.format(**widest)
+                    self.assertLessEqual(micro_width(text, scale), limit, f"{key}: {text}")
+        self.each(check)
+
+    def test_pixel_font_has_every_letter(self):
+        def check(t):
+            for key, value in t.items():
+                if key.startswith("card.") or key in ("name", "settings.automatic"):
+                    continue  # drawn with a regular font
+                text = "".join(value) if isinstance(value, list) else value.format_map(
+                    dict.fromkeys([*SAMPLE, "weekday", "month", "ago", "when"], ""))
+                letters = {unicodedata.normalize("NFD", c)[0] for c in text.upper()}
+                self.assertLessEqual(letters, _GLYPHS.keys(), key)
+        self.each(check)
+
+
+class Loading(unittest.TestCase):
+    def test_detects_the_system_language(self):
+        for env, code in (({"LANG": "es_MX.UTF-8"}, "es"), ({"LANG": "en_US.UTF-8"}, "en"),
+                          ({"LANG": "es_ES", "LC_ALL": "en_GB"}, "en"), ({"LANG": "C"}, "en"),
+                          ({"LANG": "xx_XX"}, "en"), ({}, "en")):
+            self.assertEqual(i18n.detect(env), code, env)
+
+    def load(self, content):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "en.toml").write_bytes((i18n._DIR / "en.toml").read_bytes())
+            Path(folder, "xx.toml").write_text(content)
+            with mock.patch.object(i18n, "_DIR", Path(folder)), \
+                    contextlib.redirect_stdout(io.StringIO()) as log:
+                return i18n.load("xx"), log.getvalue()
+
+    def test_bad_texts_fall_back_to_english(self):
+        t, log = self.load('days = ["a"]\n[headline]\nbusy = "XX"\ndone = 3\n'
+                           '[time]\nminutes = "{minutes.x}"\ndays = "{"\n')
+        english = i18n.read("en")
+        self.assertEqual(t, english | {"headline.busy": "XX"})
+        self.assertIn("time.minutes", log)
+
+    def test_unreadable_file_falls_back_to_english(self):
+        t, log = self.load("not toml")
+        self.assertEqual(t, i18n.read("en"))
+        self.assertIn("language xx", log)
+
+
+class Dates(unittest.TestCase):
+    def test_reset_label(self):
+        now = datetime(2027, 1, 1, 22, 0).astimezone()
+        later = Limit("session", 1, datetime(2027, 1, 2, 1, 40).astimezone(), "")
+        en, es = i18n.load("en"), i18n.load("es")
+        self.assertEqual(ui.reset_label(en, later, now), "sat jan 2 01:40")
+        self.assertEqual(ui.reset_label(es, later, now), "sáb 2 ene 01:40")
+        self.assertEqual(ui.reset_label(es, later, now, short=True), "sáb 01:40")
+        self.assertEqual(ui.reset_label(es, later, later.resets), "hoy 01:40")
+
+
+if __name__ == "__main__":
+    unittest.main()

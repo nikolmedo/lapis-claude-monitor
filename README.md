@@ -1,0 +1,163 @@
+# Claude Monitor for Lapis One
+
+A live HUD for the PamirAI Lapis One's built-in 400x240 display. It shows your
+Claude Code sessions, which ones need you, and how much of your plan is left.
+
+![Claude Monitor showing four sessions, one waiting for approval](docs/screenshot.png)
+
+## Features
+
+- **Sessions:** every open session, plus those closed within the last hour.
+  Sessions waiting for you come first.
+- **Remote sessions (optional):** sessions on other computers with Remote
+  Control on, and cloud sessions.
+- **Plan usage:** the 5-hour session limit and the weekly limits, each with its
+  reset time.
+- **LED alerts:** the color tells you whether to look at the screen.
+- **No dependencies:** only Python, PyGObject and FreeType, which ship with the
+  device image.
+
+The screen is available in English and Spanish, and you can
+[add more languages](#languages).
+
+## Requirements
+
+- A Lapis One with `lapis-hwserviced` running, and a user in the
+  `lapis-display-client` group. The default `lapis` user already is.
+- Claude Code installed and signed in with a claude.ai subscription. Developed
+  against version 2.1.358.
+
+## Installation
+
+The service file expects the project in `~/git/lapis-claude-monitor`. If yours is
+elsewhere, edit `WorkingDirectory` in `claude-monitor.service` first.
+
+```sh
+git clone https://github.com/nikolmedo/lapis-claude-monitor ~/git/lapis-claude-monitor
+cd ~/git/lapis-claude-monitor
+mkdir -p ~/.config/systemd/user
+cp claude-monitor.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now claude-monitor
+```
+
+Run these from a normal terminal, **not from inside a Claude Code session**.
+Otherwise the CLI may refuse to list remote sessions.
+
+`enable` starts the monitor at boot. For that to work without logging in, the
+user needs lingering, which `loginctl enable-linger` turns on.
+
+## Usage
+
+```sh
+systemctl --user start claude-monitor             # open
+systemctl --user stop claude-monitor              # close
+systemctl --user restart claude-monitor           # apply code changes
+journalctl --user -u claude-monitor -f            # follow the log
+python3 -m claude_monitor --snapshot frame.png    # preview without the display
+```
+
+| Option | Effect |
+|---|---|
+| `--remote` | Include remote and cloud sessions. On in the service file. |
+| `--light` | Black on white instead of white on black. |
+| `--lang CODE` | Language to use until you choose one in the settings, such as `en` or `es`. With `--snapshot`, it always applies. |
+| `--no-led` | Leave the LED alone. |
+| `--snapshot PNG` | Save one frame of local sessions and usage, then exit. |
+
+### Languages
+
+Click the fingerprint sensor to open the settings, swipe to a language and press A. It
+applies at once and is kept in `~/.config/claude-monitor/settings.json`.
+
+With **Automatic**, the initial choice, the monitor uses `--lang` if given, then the
+system language (`LANG`), and English if it has no file for it.
+
+To add a language:
+
+1. Copy `claude_monitor/languages/en.toml` to `<code>.toml`, such as `fr.toml` or
+   `pt_BR.toml`, and translate the values. Keep the `{placeholders}`.
+2. Run the tests. They check that nothing is missing and that every text fits.
+3. Preview it with `python3 -m claude_monitor --lang fr --snapshot frame.png`.
+
+A missing or invalid text shows in English, and the log says which one. The pixel
+font covers the Latin alphabet with common accents, but not other scripts.
+
+### Controls
+
+| Input | Action |
+|---|---|
+| Swipe on the fingerprint sensor | Scroll the session list. In the settings, move the selection |
+| Click the fingerprint sensor | Open or close the settings |
+| A | Refresh plan usage. In the settings, choose the selected option |
+| B | Open the system app switcher |
+
+### Session states
+
+| Label on screen | Meaning |
+|---|---|
+| `APPROVE` | Waiting for you to approve something |
+| `ANSWER`, `WAITING` | Waiting for an answer, or for you in general |
+| `WORKING` | Working on a turn |
+| `DONE` | Turn finished, session still open |
+| `FAILED` | Failed |
+| `NEW` | Open, with no messages yet |
+| `CLOSED` | Closed, or remote and offline |
+
+The ring around the session usage spins only while at least one agent is
+working.
+
+### LED
+
+Local and remote sessions count together. The first match wins:
+
+| Priority | Situation | LED |
+|---|---|---|
+| 1 | A session is waiting for you | Blinking orange |
+| 2 | An agent is working | Blue |
+| 3 | Nothing is running | Green |
+
+## Where the data comes from
+
+| Data | Source | Refresh |
+|---|---|---|
+| Open local sessions | `claude agents --json --all` | On change, or every 15 s |
+| Recently closed sessions | Transcripts in `~/.claude/projects` | Same as above |
+| Remote sessions | The CLI's `list_cloud_sessions` query | 30 s |
+| Plan usage | `claude -p "/usage"` | 5 min |
+
+None of these calls a model, so monitoring uses no tokens. The monitor never
+reads your credentials: the CLI uses its own sign-in.
+
+## Limitations
+
+- **The LED works only while the monitor is on screen.** The system lends the
+  LED to the app on display. Behind another app, the monitor pauses and cannot
+  alert you.
+- **Two sources are undocumented.** The `/usage` text and `list_cloud_sessions`
+  may change in any Claude Code release.
+- **Remote permission requests are not verified yet.** The state is inferred
+  from the service's status words, and none has been observed waiting so far.
+- **Remote changes can take about 30 seconds to appear.**
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| `NO REM` on screen | The remote query failed. The log has the reason. If it mentions a Claude Code session, restart the service from a normal terminal. |
+| A remote session shows the wrong state | Look for `remote:` in the log. It lists each state with the original status words. |
+| `UNAVAILABLE` under the ring | Usage could not be read. Run `claude -p "/usage"` to see why. |
+| `NO DATA` or `NO CONNECTION` | `claude agents --json --all` is failing. Run it by hand. |
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests -t .
+```
+
+See [AGENTS.md](AGENTS.md) for the architecture and the project's rules.
+
+## License
+
+[MIT](LICENSE). This is an unofficial project, not affiliated with or endorsed by
+Anthropic or PamirAI.
